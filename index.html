@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Panel 04 - Moss Tetris Circuit</title>
+  <style>
+    :root {
+      --bg: #060a07;
+      --panel: rgba(10, 18, 12, 0.92);
+      --grid: #1a2a1e;
+      --path: #7fff7f;
+      --path-glow: rgba(127, 255, 127, 0.35);
+      --text: #8fa896;
+      --btn: #16241b;
+      --btn-hover: #223829;
+      --success: #4af0c9;
+      --tetris: #2d4a35;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: radial-gradient(circle at 25% 75%, #0d1a11 0%, #040605 100%);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 12px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #spores { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; overflow: hidden; }
+    .spore {
+      position: absolute;
+      background: radial-gradient(circle, rgba(127,255,127,0.6) 0%, rgba(74,240,201,0.1) 60%, transparent 100%);
+      border-radius: 50%;
+      filter: blur(1.5px);
+      animation: drift linear infinite;
+    }
+    @keyframes drift {
+      0% { transform: translateY(110vh) translateX(0) scale(0.6); opacity: 0; }
+      10% { opacity: 0.5; }
+      90% { opacity: 0.5; }
+      100% { transform: translateY(-10vh) translateX(12px) scale(1); opacity: 0; }
+    }
+
+    h1 {
+      font-weight: 300;
+      letter-spacing: 5px;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      font-size: 1.1rem;
+      color: #4a6350;
+      text-shadow: 0 0 10px rgba(127,255,127,0.1);
+    }
+
+    canvas {
+      background: var(--panel);
+      border: 1px solid #1f3326;
+      border-radius: 10px;
+      cursor: crosshair;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.8), inset 0 0 60px rgba(8,14,10,0.95);
+      touch-action: none;
+      max-width: 95vw;
+      backdrop-filter: blur(6px);
+    }
+
+    .controls { margin-top: 12px; display: flex; gap: 10px; }
+    button {
+      background: var(--btn);
+      border: 1px solid #25402e;
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      transition: all 0.2s;
+    }
+    button:hover { background: var(--btn-hover); border-color: #4af0c9; color: #fff; }
+
+    #secretInput {
+      display: none;
+      margin-top: 10px;
+      background: rgba(12,20,15,0.9);
+      border: 1px solid #25402e;
+      color: #8fa896;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      width: 160px;
+      text-align: center;
+      outline: none;
+    }
+    #secretInput.active { display: block; }
+    #secretInput::placeholder { color: #354d3f; }
+
+    #msg {
+      margin-top: 8px;
+      min-height: 18px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-align: center;
+    }
+    .success { color: var(--success); text-shadow: 0 0 8px rgba(74,240,201,0.4); }
+    .error { color: #ff6b6b; }
+
+    .instructions {
+      margin-top: 8px;
+      font-size: 0.75rem;
+      text-align: center;
+      color: #4a6350;
+      line-height: 1.4;
+      max-width: 340px;
+    }
+    .hint { color: #354d3f; font-size: 0.65rem; margin-top: 6px; font-style: italic; }
+
+    #codeOverlay {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.1);
+      font-family: 'Courier New', monospace;
+      font-size: 2.8rem;
+      font-weight: bold;
+      color: #4af0c9;
+      text-shadow: 0 0 25px rgba(127,255,127,0.9), 0 0 50px rgba(74,240,201,0.4);
+      letter-spacing: 0.12em;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 1000;
+      white-space: nowrap;
+      animation: none;
+    }
+    @keyframes mossReveal {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.1); filter: blur(8px); }
+      6% { opacity: 1; filter: blur(0px); }
+      100% { opacity: 1; transform: translate(-50%, -50%) scale(30); filter: blur(0px); }
+    }
+  </style>
+</head>
+<body>
+  <div id="spores"></div>
+  
+  <h1>Panel 04</h1>
+  <canvas id="panel"></canvas>
+  
+  <div class="controls">
+    <button id="reset">Reset</button>
+    <button id="check">Check</button>
+  </div>
+  <p id="msg"></p>
+  <div class="instructions">Draw from <span style="color:#7fff7f">●</span> to <span style="color:#7fff7f">■</span> along grid lines.<br>Tetris shapes indicate exact edge-counts: trace exactly <span style="color:#4af0c9">N edges</span> for an <span style="color:#4af0c9">N-block</span> shape. No crossing.</div>
+  
+  <input type="text" id="secretInput" placeholder="Console..." autocomplete="off" spellcheck="false">
+  <p class="hint">Press <kbd>P</kbd> for console</p>
+
+  <div id="codeOverlay">.- .-.. . -.- -</div>
+
+  <script>
+    const canvas = document.getElementById('panel');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('msg');
+    const resetBtn = document.getElementById('reset');
+    const checkBtn = document.getElementById('check');
+    const secretInput = document.getElementById('secretInput');
+    const codeOverlay = document.getElementById('codeOverlay');
+    const sporesContainer = document.getElementById('spores');
+
+    // Grid: 5x5 cells (6x6 intersections) - Easier layout
+    const COLS = 5;
+    const ROWS = 5;
+    const INT_X = COLS + 1;
+    const INT_Y = ROWS + 1;
+    const CELL = 46;
+    const PAD = 12;
+    canvas.width = INT_X * CELL + PAD * 2;
+    canvas.height = INT_Y * CELL + PAD * 2;
+
+    let path = [];
+    let isDrawing = false;
+    let solved = false;
+    let currentHover = null;
+
+    const start = {r: ROWS, c: 0};
+    const end = {r: 0, c: COLS};
+    
+    // Easier: Only 6 constraints, clearly spaced
+    const TETRIS_CONSTRAINTS = [
+      {r:0,c:2,n:2}, {r:1,c:4,n:3},
+      {r:2,c:1,n:2}, {r:2,c:3,n:3},
+      {r:3,c:0,n:2}, {r:4,c:2,n:2}
+    ];
+
+    // Tetris shape layouts for visualization
+    function getTetrisBlocks(n) {
+      if(n===1) return [{x:0,y:0}];
+      if(n===2) return [{x:0,y:0},{x:1,y:0}];
+      return [{x:0,y:0},{x:1,y:0},{x:0,y:1}]; // n===3
+    }
+
+    function adj(p1,p2){return Math.abs(p1.r-p2.r)+Math.abs(p1.c-p2.c)===1;}
+    function isOnPath(r,c){return path.some(p=>p.r===r&&p.c===c);}
+    
+    function getIntersection(cx,cy){
+      const rect=canvas.getBoundingClientRect();
+      const x=cx-rect.left-PAD, y=cy-rect.top-PAD;
+      const c=Math.round(x/CELL), r=Math.round(y/CELL);
+      return(r<0||r>ROWS||c<0||c>COLS)?null:{r,c};
+    }
+
+    function pathHasEdge(r1,c1,r2,c2){
+      for(let i=0;i<path.length-1;i++){
+        const a=path[i], b=path[i+1];
+        if((a.r===r1&&a.c===c1&&b.r===r2&&b.c===c2)||(a.r===r2&&a.c===c2&&b.r===r1&&b.c===c1)) return true;
+      }
+      return false;
+    }
+
+    function countCellEdges(r,c){
+      let count = 0;
+      if(pathHasEdge(r,c,r,c+1)) count++;
+      if(pathHasEdge(r+1,c,r+1,c+1)) count++;
+      if(pathHasEdge(r,c,r+1,c)) count++;
+      if(pathHasEdge(r,c+1,r+1,c+1)) count++;
+      return count;
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      
+      ctx.fillStyle='rgba(15,28,20,0.25)';
+      for(let i=0;i<80;i++) ctx.fillRect(Math.random()*canvas.width, Math.random()*canvas.height, Math.random()*2+1, Math.random()*2+1);
+
+      ctx.strokeStyle='#1a2a1e'; ctx.lineWidth=1;
+      for(let i=0;i<=INT_X;i++){ctx.beginPath();ctx.moveTo(PAD+i*CELL,PAD);ctx.lineTo(PAD+i*CELL,PAD+INT_Y*CELL);ctx.stroke();}
+      for(let i=0;i<=INT_Y;i++){ctx.beginPath();ctx.moveTo(PAD,PAD+i*CELL);ctx.lineTo(PAD+INT_X*CELL,PAD+i*CELL);ctx.stroke();}
+
+      TETRIS_CONSTRAINTS.forEach(con => {
+        const cx = PAD + con.c * CELL;
+        const cy = PAD + con.r * CELL;
+        const blocks = getTetrisBlocks(con.n);
+        ctx.fillStyle = 'rgba(74,240,201,0.06)';
+        ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
+        blocks.forEach(b => {
+          const bx = cx + 10 + b.x * 11;
+          const by = cy + 10 + b.y * 11;
+          ctx.fillStyle = '#2d4a35';
+          ctx.fillRect(bx, by, 10, 10);
+          ctx.strokeStyle = '#4af0c9';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, by, 10, 10);
+        });
+      });
+
+      ctx.fillStyle='#7fff7f';
+      ctx.beginPath(); ctx.arc(PAD+start.c*CELL, PAD+start.r*CELL, 7, 0, Math.PI*2); ctx.fill();
+      ctx.fillRect(PAD+end.c*CELL-7, PAD+end.r*CELL-7, 14, 14);
+
+      if(path.length>1){
+        ctx.strokeStyle = solved ? '#ff6b6b' : '#7fff7f';
+        ctx.lineWidth = solved ? 7 : 6;
+        ctx.lineCap='round'; ctx.lineJoin='round';
+        ctx.shadowColor = solved ? 'rgba(255,107,107,0.6)' : 'rgba(127,255,127,0.5)';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(PAD+path[0].c*CELL, PAD+path[0].r*CELL);
+        for(let i=1;i<path.length;i++) ctx.lineTo(PAD+path[i].c*CELL, PAD+path[i].r*CELL);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      if(isDrawing && currentHover && !isOnPath(currentHover.r, currentHover.c)){
+        ctx.strokeStyle='rgba(127,255,127,0.35)'; ctx.lineWidth=2;
+        const last=path[path.length-1];
+        if(adj(last,currentHover)){
+          ctx.beginPath(); ctx.moveTo(PAD+last.c*CELL, PAD+last.r*CELL);
+          ctx.lineTo(PAD+currentHover.c*CELL, PAD+currentHover.r*CELL); ctx.stroke();
+        }
+      }
+    }
+
+    function handleDown(x,y){
+      if(solved) return;
+      const p=getIntersection(x,y);
+      if(p && p.r===start.r && p.c===start.c){
+        isDrawing=true; path=[{...start}]; currentHover=null;
+        msg.textContent=''; msg.className=''; draw();
+      }
+    }
+    function handleMove(x,y){
+      if(!isDrawing||solved) return;
+      const p=getIntersection(x,y); currentHover=p;
+      if(!p||isOnPath(p.r,p.c)){draw();return;}
+      const last=path[path.length-1];
+      if(adj(last,p)){path.push({...p});draw();}
+    }
+    function handleEnd(){isDrawing=false;currentHover=null;draw();}
+
+    canvas.addEventListener('mousedown', e=>handleDown(e.clientX,e.clientY));
+    canvas.addEventListener('mousemove', e=>handleMove(e.clientX,e.clientY));
+    canvas.addEventListener('mouseup', handleEnd);
+    canvas.addEventListener('mouseleave', handleEnd);
+    canvas.addEventListener('touchstart', e=>{e.preventDefault();handleDown(e.touches[0].clientX,e.touches[0].clientY);},{passive:false});
+    canvas.addEventListener('touchmove', e=>{e.preventDefault();handleMove(e.touches[0].clientX,e.touches[0].clientY);},{passive:false});
+    canvas.addEventListener('touchend', handleEnd);
+
+    function checkSolution(){
+      if(path.length<2) return showMsg('Draw a path first.', 'error');
+      const last=path[path.length-1];
+      if(last.r!==end.r||last.c!==end.c) return showMsg('Must end at top-right square.', 'error');
+      if(new Set(path.map(p=>`${p.r},${p.c}`)).size!==path.length) return showMsg('Path cannot cross or overlap itself.', 'error');
+      
+      for(const con of TETRIS_CONSTRAINTS){
+        const actual = countCellEdges(con.r, con.c);
+        if(actual !== con.n) return showMsg(`Cell (${con.r},${con.c}) needs ${con.n} edges, has ${actual}.`, 'error');
+      }
+
+      triggerSuccess();
+    }
+
+    function triggerSuccess(){
+      solved=true;
+      showMsg('✓ CIRCUIT SYNCHRONIZED', 'success');
+      draw();
+      codeOverlay.style.animation = 'mossReveal 60s forwards';
+      spawnSporeBurst();
+    }
+
+    function showMsg(t,c){msg.textContent=t; msg.className=c;}
+    resetBtn.onclick=()=>{path=[];solved=false;msg.textContent='';msg.className='';codeOverlay.style.animation='none';draw();};
+    checkBtn.onclick=checkSolution;
+
+    document.addEventListener('keydown', e=>{
+      if(e.key.toLowerCase()==='p'){
+        secretInput.classList.toggle('active');
+        if(secretInput.classList.contains('active')){secretInput.value='';secretInput.focus();}
+      }
+    });
+    secretInput.addEventListener('keydown', e=>{if(e.key==='Escape')secretInput.classList.remove('active');});
+    secretInput.addEventListener('input', e=>{
+      if(e.target.value.trim().toLowerCase()==='lastchance'){
+        e.target.value=''; secretInput.classList.remove('active');
+        if(!solved){
+          path = [
+            {r:5,c:0},{r:4,c:0},{r:3,c:0},{r:2,c:0},{r:1,c:0},{r:0,c:0},
+            {r:0,c:1},{r:0,c:2},{r:0,c:3},{r:0,c:4},{r:0,c:5},
+            {r:1,c:5},{r:2,c:5},{r:3,c:5},{r:4,c:5},{r:5,c:5},
+            {r:5,c:4},{r:5,c:3},{r:5,c:2},{r:5,c:1},
+            {r:4,c:1},{r:3,c:1},{r:2,c:1},{r:1,c:1},
+            {r:1,c:2},{r:1,c:3},{r:1,c:4},
+            {r:2,c:4},{r:3,c:4},{r:4,c:4},
+            {r:4,c:3},{r:4,c:2},
+            {r:3,c:2},{r:2,c:2},
+            {r:2,c:3},{r:3,c:3}
+          ];
+          triggerSuccess();
+        }
+      }
+    });
+
+    function initSpores(){
+      for(let i=0;i<20;i++) createSpore(Math.random()*8);
+      setInterval(()=>{
+        if(document.querySelectorAll('.spore').length < 25) createSpore(0);
+      }, 1400);
+    }
+    function createSpore(delay){
+      const s = document.createElement('div');
+      s.className = 'spore';
+      const size = Math.random()*6+3;
+      s.style.width = `${size}px`; s.style.height = `${size}px`;
+      s.style.left = `${Math.random()*100}vw`;
+      s.style.animationDuration = `${Math.random()*8+10}s`;
+      s.style.animationDelay = `${delay}s`;
+      sporesContainer.appendChild(s);
+      setTimeout(()=>s.remove(), 20000);
+    }
+    function spawnSporeBurst(){
+      for(let i=0;i<15;i++) setTimeout(()=>createSpore(0), i*100);
+    }
+
+    draw();
+    initSpores();
+    window.addEventListener('resize', draw);
+  </script>
+</body>
+</html>
